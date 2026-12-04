@@ -11,6 +11,7 @@ const joinError = byId('join-error');
 const roomPanel = byId('room-panel');
 const leaveButton = byId('leave');
 const pulseButton = byId('pulse');
+const strikeButton = byId('strike');
 const feedback = byId('feedback');
 const playerList = byId('players');
 
@@ -60,25 +61,43 @@ function showState(state) {
   }
   for (const player of state.players) {
     const drawn = drawnPlayers.get(player.id);
-    if (drawn) drawn.target = player;
-    else drawnPlayers.set(player.id, { target: player, x: player.x, y: player.y });
+    if (!drawn) {
+      drawnPlayers.set(player.id, { target: player, x: player.x, y: player.y });
+      continue;
+    }
+    if (drawn.target.hp === 0 && player.hp > 0) {
+      drawn.x = player.x;
+      drawn.y = player.y;
+    }
+    drawn.target = player;
   }
-  const self = drawnPlayers.get(playerId);
-  if (self && nearBeacon(self.target)) feedback.hidden = true;
+  const self = drawnPlayers.get(playerId)?.target;
+  pulseButton.disabled = !self?.hp;
+  strikeButton.disabled = !self?.hp || self.protected;
 
-  const roster = state.players.map(({ id, name, color }) => [id, name, color]);
+  const roster = state.players.map(({ id, name, color, hp, knockouts }) => [id, name, color, hp, knockouts]);
   const signature = JSON.stringify(roster);
   if (signature !== rosterSignature) {
     rosterSignature = signature;
     byId('player-count').textContent = roster.length;
-    playerList.replaceChildren(...roster.map(([id, name, color]) => {
+    playerList.replaceChildren(...roster.map(([id, name, color, hp, knockouts]) => {
       const item = document.createElement('li');
       const dot = document.createElement('span');
       const label = document.createElement('span');
+      const stats = document.createElement('span');
       dot.className = 'avatar-dot';
       dot.style.backgroundColor = color;
+      label.className = 'player-name';
       label.textContent = id === playerId ? `${name} (ты)` : name;
-      item.append(dot, label);
+      stats.className = 'player-stats';
+      stats.textContent = `${hp} ♥`;
+      if (knockouts) {
+        const score = document.createElement('small');
+        score.textContent = `КО ${knockouts}`;
+        stats.append(score);
+      }
+      stats.setAttribute('aria-label', `Здоровье: ${hp} из ${world.combat.maxHealth}. Нокауты: ${knockouts}.`);
+      item.append(dot, label, stats);
       return item;
     }));
   }
@@ -92,13 +111,29 @@ function showState(state) {
   }
 }
 
+function showStrike({ attackerId, targetId, knockout }) {
+  const attacker = drawnPlayers.get(attackerId);
+  const target = drawnPlayers.get(targetId);
+  const now = performance.now();
+  if (attacker) attacker.strikeAt = now;
+  if (target) target.hitAt = now;
+
+  if (targetId === playerId && knockout) {
+    clearControls();
+    showFeedback('Нокаут. Возрождение через 2 секунды.');
+  } else if (attackerId === playerId) {
+    if (knockout) showFeedback('Нокаут! Соперник скоро вернётся в игру.');
+    else if (!target) showFeedback('Подойди ближе к сопернику.');
+    else feedback.hidden = true;
+  }
+}
+
 function resetRoom() {
   playerId = undefined;
   clearControls();
   showState({ players: [], beacon: { count: 0, by: null } });
   pulseAt = -Infinity;
   feedback.hidden = true;
-  pulseButton.disabled = true;
 }
 
 function stopSession() {
@@ -144,13 +179,13 @@ function connect() {
       joinForm.hidden = true;
       roomPanel.hidden = false;
       leaveButton.hidden = false;
-      pulseButton.disabled = false;
       document.body.dataset.playing = 'true';
       byId('room-label').textContent = session.room;
       history.replaceState(null, '', roomUrl(session.room));
       setStatus('На связи', true);
     }
     if (message.type === 'state') showState(message);
+    if (message.type === 'strike') showStrike(message);
   });
   connection.addEventListener('close', () => {
     if (socket !== connection) return;
@@ -224,25 +259,32 @@ function clearControls() {
 
 function pulse() {
   const self = drawnPlayers.get(playerId);
-  if (!self) return;
+  if (!self?.target.hp) return;
   if (!nearBeacon(self.target)) {
     showFeedback('Подойди ближе к маяку.');
     return;
   }
+  feedback.hidden = true;
   send({ type: 'pulse' });
+}
+
+function attack() {
+  const self = drawnPlayers.get(playerId)?.target;
+  if (self?.hp && !self.protected) send({ type: 'strike' });
 }
 
 window.addEventListener('keydown', (event) => {
   if (!playerId || event.ctrlKey || event.altKey || event.metaKey ||
       event.target instanceof HTMLInputElement) return;
   const direction = keyDirections[event.code];
-  if (!direction && event.code !== 'KeyE') return;
+  if (!direction && event.code !== 'KeyE' && event.code !== 'KeyF') return;
   event.preventDefault();
   if (event.repeat) return;
   if (direction) {
     controls.set(event.code, direction);
     sendMovement();
-  } else pulse();
+  } else if (event.code === 'KeyF') attack();
+  else pulse();
 });
 
 window.addEventListener('keyup', (event) => {
@@ -271,7 +313,9 @@ for (const button of document.querySelectorAll('.pad button')) {
   });
 }
 pulseButton.addEventListener('click', pulse);
+strikeButton.addEventListener('click', attack);
 pulseButton.disabled = true;
+strikeButton.disabled = true;
 
 function circle(x, y, radius, fill, stroke) {
   ctx.beginPath();
@@ -339,16 +383,33 @@ function frame(time) {
     player.x += (player.target.x - player.x) * blend;
     player.y += (player.target.y - player.y) * blend;
     const { x, y, target } = player;
+    const swing = (time - (player.strikeAt ?? -Infinity)) / 250;
+    const hit = time - (player.hitAt ?? -Infinity) < 160;
     ctx.lineWidth = 2;
+    if (swing < 1) {
+      ctx.globalAlpha = 1 - swing;
+      circle(x, y, world.playerRadius + (world.combat.reach - world.playerRadius) * swing, null, '#ffad95');
+      ctx.globalAlpha = 1;
+    }
+    if (target.protected) circle(x, y, world.playerRadius + 9, null, '#76cde7');
+    ctx.globalAlpha = target.hp ? 1 : .35;
     if (id === playerId) circle(x, y, world.playerRadius + 5, null, '#eafbf3');
-    circle(x, y, world.playerRadius, target.color, '#12201f');
+    circle(x, y, world.playerRadius, hit ? '#fff1ec' : target.color, '#12201f');
+    ctx.globalAlpha = 1;
+    const barY = y > world.height - 30 ? y - 25 : y + 23;
+    for (let i = 0; i < world.combat.maxHealth; i++) {
+      ctx.fillStyle = i < target.hp ? '#ffad95' : '#4b3935';
+      ctx.fillRect(x - 16 + i * 11, barY, 10, 4);
+    }
   }
   ctx.font = `700 ${labelSize}px system-ui`;
   for (const { x, y, target } of drawnPlayers.values()) {
     const maxWidth = 220;
     const labelWidth = Math.min(maxWidth, ctx.measureText(target.name).width);
     const labelX = Math.max(labelWidth / 2 + 5, Math.min(world.width - labelWidth / 2 - 5, x));
-    const labelY = y < labelSize + 26 ? y + 24 + labelSize : y - 25;
+    let labelY = y - 25;
+    if (y < labelSize + 26) labelY = y + 29 + labelSize;
+    if (y > world.height - 30) labelY = y - 31;
     ctx.lineWidth = 4;
     ctx.strokeStyle = '#101818';
     ctx.strokeText(target.name, labelX, labelY, maxWidth);

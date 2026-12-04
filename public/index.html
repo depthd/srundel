@@ -64,7 +64,7 @@
     </div>
 
     <footer id="controls">
-      <p class="keyboard"><kbd>W A S D</kbd> или <kbd>↑ ← ↓ →</kbd> — движение <span><kbd>E</kbd> — сигнал</span></p>
+      <p class="keyboard"><kbd>W A S D</kbd> или <kbd>↑ ← ↓ →</kbd> — движение <span><kbd>F</kbd> — удар вблизи</span> <span><kbd>E</kbd> — сигнал</span></p>
       <div class="touch-controls" aria-label="Управление">
         <div class="pad">
           <button data-direction="up" aria-label="Вверх">↑</button>
@@ -72,7 +72,10 @@
           <button data-direction="down" aria-label="Вниз">↓</button>
           <button data-direction="right" aria-label="Вправо">→</button>
         </div>
-        <button id="pulse" type="button" class="primary">Сигнал</button>
+        <div class="touch-actions">
+          <button id="strike" type="button" class="attack">Удар</button>
+          <button id="pulse" type="button" class="primary">Сигнал</button>
+        </div>
       </div>
     </footer>
   </main>

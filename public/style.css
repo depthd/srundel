@@ -53,6 +53,9 @@ form button { margin-top: 4px; }
 #join-error { color: #ffb59e; font-size: .9rem; }
 #players { display: grid; gap: 6px; padding: 0; margin: 0; list-style: none; }
 #players li { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; min-width: 0; }
+.player-name { flex: 1; min-width: 0; }
+.player-stats { flex: 0 0 auto; color: #ffad95; font: .82rem var(--mono); white-space: nowrap; }
+.player-stats small { color: var(--muted); font: inherit; margin-left: 6px; }
 .avatar-dot { width: 10px; height: 10px; flex: 0 0 10px; border-radius: 50%; }
 .signal strong { display: block; font: 2.2rem/1.3 var(--mono); color: var(--mint); }
 footer { margin-top: 14px; }
@@ -60,6 +63,10 @@ footer { margin-top: 14px; }
 .keyboard span { display: inline-block; margin-left: 12px; }
 kbd { color: #d7e8e2; font: .88rem var(--mono); padding: 3px 6px; background: #182221; border: 1px solid var(--border); border-radius: 4px; }
 .touch-controls { display: none; }
+.touch-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.touch-actions button { min-height: 44px; }
+.attack { background: #ffad95; color: #311a14; border-color: #ffad95; }
+.attack:hover:enabled { background: #ffc0ad; border-color: #ffc0ad; }
 .pad { display: grid; grid-template-columns: repeat(3, 44px); gap: 4px; }
 .pad button { touch-action: none; min-height: 44px; padding: 0; }
 .pad button:first-child { grid-column: 2; }

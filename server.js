@@ -36,14 +36,16 @@ const rooms = new Map();
 const colors = ['#89e7c2', '#ff9878', '#9cafff', '#f7d073', '#f3a5dc', '#a8d276', '#76cde7', '#cfb5ff'];
 const tickMs = 50;
 const speed = 230;
+const { combat } = world;
 
 function send(socket, message) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
 
 function broadcast(room) {
-  const players = Array.from(room.players.values(), ({ id, name, x, y, color }) => ({
-    id, name, x, y, color,
+  const now = Date.now();
+  const players = Array.from(room.players.values(), ({ id, name, x, y, color, hp, knockouts, protectedUntil }) => ({
+    id, name, x, y, color, hp, knockouts, protected: protectedUntil > now,
   }));
   const snapshot = JSON.stringify({ type: 'state', players, beacon: room.beacon });
   for (const socket of room.players.keys()) {
@@ -51,6 +53,43 @@ function broadcast(room) {
       socket.send(snapshot);
     }
   }
+}
+
+function spawn(player, protectedUntil = 0) {
+  const angle = Math.PI + player.slot * Math.PI / 4;
+  Object.assign(player, {
+    x: world.beacon.x + 157 * Math.cos(angle),
+    y: world.beacon.y + 157 * Math.sin(angle),
+    hp: combat.maxHealth, dx: 0, dy: 0, lastInput: 0, respawnAt: 0, protectedUntil,
+  });
+}
+
+function strike(room, attacker, now) {
+  if (now - attacker.lastStrike < combat.cooldown || attacker.protectedUntil > now) return;
+  attacker.lastStrike = now;
+
+  let target;
+  let nearest = combat.reach;
+  for (const candidate of room.players.values()) {
+    if (candidate === attacker || candidate.hp === 0 || candidate.protectedUntil > now) continue;
+    const distance = Math.hypot(candidate.x - attacker.x, candidate.y - attacker.y);
+    if (distance > nearest) continue;
+    target = candidate;
+    nearest = distance;
+  }
+
+  if (target && --target.hp === 0) {
+    attacker.knockouts++;
+    target.respawnAt = now + combat.respawnDelay;
+    target.dx = 0;
+    target.dy = 0;
+  }
+
+  const event = { type: 'strike', attackerId: attacker.id, targetId: target?.id, knockout: target?.hp === 0 };
+  for (const socket of room.players.keys()) {
+    if (socket.bufferedAmount < 16_384) send(socket, event);
+  }
+  if (target) broadcast(room);
 }
 
 function rejectJoin(socket, message) {
@@ -115,13 +154,10 @@ sockets.on('connection', (socket) => {
 
       const usedColors = new Set(Array.from(room.players.values(), (member) => member.color));
       const slot = colors.findIndex((color) => !usedColors.has(color));
-      const angle = Math.PI + slot * Math.PI / 4;
       player = {
-        id: randomUUID(), name, color: colors[slot],
-        x: world.beacon.x + 157 * Math.cos(angle),
-        y: world.beacon.y + 157 * Math.sin(angle),
-        dx: 0, dy: 0, lastInput: 0,
+        id: randomUUID(), name, color: colors[slot], slot, lastStrike: 0, knockouts: 0,
       };
+      spawn(player);
       room.players.set(socket, player);
       clearTimeout(joinTimeout);
       send(socket, { type: 'joined', id: player.id });
@@ -129,6 +165,7 @@ sockets.on('connection', (socket) => {
       return;
     }
 
+    if (player.hp === 0) return;
     if (message.type === 'move' && [-1, 0, 1].includes(message.dx) &&
         [-1, 0, 1].includes(message.dy)) {
       player.dx = message.dx;
@@ -140,6 +177,7 @@ sockets.on('connection', (socket) => {
       room.beacon = { count: room.beacon.count + 1, by: player.name };
       broadcast(room);
     }
+    if (message.type === 'strike') strike(room, player, now);
   });
 
   socket.on('close', () => {
@@ -155,8 +193,19 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const tick = setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
-    let moved = false;
+    let changed = false;
     for (const player of room.players.values()) {
+      if (player.hp === 0) {
+        if (now >= player.respawnAt) {
+          spawn(player, now + combat.protection);
+          changed = true;
+        }
+        continue;
+      }
+      if (player.protectedUntil && now >= player.protectedUntil) {
+        player.protectedUntil = 0;
+        changed = true;
+      }
       const length = Math.hypot(player.dx, player.dy);
       if (length === 0 || now - player.lastInput > 500) continue;
 
@@ -164,11 +213,11 @@ const tick = setInterval(() => {
       const radius = world.playerRadius;
       const x = clamp(player.x + player.dx * step, radius, world.width - radius);
       const y = clamp(player.y + player.dy * step, radius, world.height - radius);
-      moved ||= x !== player.x || y !== player.y;
+      changed ||= x !== player.x || y !== player.y;
       player.x = x;
       player.y = y;
     }
-    if (moved) broadcast(room);
+    if (changed) broadcast(room);
   }
 }, tickMs);
 
