@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Маяк — сетевая комната</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./client.js"></script>
+</head>
+<body>
+  <main>
+    <header class="top">
+      <div>
+        <h1>Маяк</h1>
+        <p>Сетевая комната</p>
+      </div>
+      <div class="session">
+        <span class="connection" id="status" role="status">Вне комнаты</span>
+        <button id="leave" type="button" hidden>Выйти</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="field" aria-label="Игровое поле">
+        <canvas id="arena" width="840" height="480" aria-label="Позиции игроков и маяк"></canvas>
+        <p id="feedback" class="feedback" role="status" hidden></p>
+      </section>
+
+      <aside class="sidebar">
+        <form id="join">
+          <label for="name">Твоё имя</label>
+          <input id="name" name="name" maxlength="20" required placeholder="Как тебя зовут?" autocomplete="off">
+          <label for="room">Код комнаты</label>
+          <input id="room" name="room" maxlength="24" pattern="[a-zA-Z0-9\-]{3,24}" title="От 3 до 24 латинских букв, цифр или дефисов" required autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button type="submit" class="primary">Войти в комнату</button>
+          <p id="join-error" role="alert" hidden></p>
+        </form>
+
+        <div id="room-panel" hidden>
+          <div class="room-heading">
+            <h2>Комната</h2>
+            <span id="room-label"></span>
+          </div>
+          <button type="button" id="invite">Скопировать приглашение</button>
+          <div id="manual-invite" hidden>
+            <label for="invite-url">Ссылка на комнату</label>
+            <input id="invite-url" readonly>
+          </div>
+          <p id="invite-feedback" role="status" hidden></p>
+          <div class="room-heading">
+            <h2>Игроки</h2>
+            <span id="player-count">0</span>
+          </div>
+          <ul id="players" aria-label="Игроки в комнате"></ul>
+        </div>
+
+        <div class="signal">
+          <h2>Сигналы маяка</h2>
+          <strong id="signal-count">0</strong>
+          <p id="last-signal" role="status">Подойди к маяку и отправь сигнал.</p>
+        </div>
+      </aside>
+    </div>
+
+    <footer id="controls">
+      <p class="keyboard"><kbd>W A S D</kbd> или <kbd>↑ ← ↓ →</kbd> — движение <span><kbd>E</kbd> — сигнал</span></p>
+      <div class="touch-controls" aria-label="Управление">
+        <div class="pad">
+          <button data-direction="up" aria-label="Вверх">↑</button>
+          <button data-direction="left" aria-label="Влево">←</button>
+          <button data-direction="down" aria-label="Вниз">↓</button>
+          <button data-direction="right" aria-label="Вправо">→</button>
+        </div>
+        <button id="pulse" type="button" class="primary">Сигнал</button>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

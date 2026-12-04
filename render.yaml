@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: depthd-srundel
+    runtime: node
+    region: frankfurt
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeployTrigger: commit
